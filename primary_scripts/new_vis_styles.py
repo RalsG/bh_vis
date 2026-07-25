@@ -60,8 +60,8 @@ if POINTS_PER_DIM % 2 == 1:
 GW_SURFACE_COLOR = (0.3, 0.6, 1.0) # Uniform color for the GW surface
 BG_COLOR = (0.2, 0.2, 0.2)
 SPIN_ARROW_COLOR = (0.85, 0.85, 0.1)
-OPACITY_SPIKE_WIDTH = 0.8 # Width of each opaque-ish region as a percentage of total data range 
-MAX_OPACITY = 0.4
+OPACITY_SPIKE_WIDTH = 2.0 # Width of each opaque-ish region as a percentage of total data range 
+MAX_OPACITY = 0.8
 BASE_OPACITY = 0.0
 STRAIN_COLORMAP = 'gist_ncar'
 SPIKE_SHAPE = 'triangle' # options are 'triangle', 'box', or 'gaussian'
@@ -79,11 +79,11 @@ STRAIN_SCALE = 2.4 * MAX_XYZ
 RIT_STRAIN_SCALE = MAX_XYZ / 70
 CYLINDER_RADIUS = 0.04 # Relative to scale of the glyph
 
-PIP_CAMERA_DISTANCE = 30
-MAIN_CAMERA_DISTANCE = MAX_XYZ * 10.
+PIP_CAMERA_DISTANCE = 10
+MAIN_CAMERA_DISTANCE = MAX_XYZ * 40.
 BH_ELEVATION = 0 # Set 0 or a positive float to have the BHs rotate above the strain surface
 PIP_SCALE = 4.0 # This is the ratio of window to PiP
-PROGRESS_WAVE_SCALE = 8 # ratio of window to progress waveform heigt at bottom
+PROGRESS_WAVE_SCALE = 8 # ratio of window to progress waveform height at bottom
 enable_antialiasing = True
 
 
@@ -958,7 +958,7 @@ def create_color_opacity_transfer_functions(
     isosurface_values: list[float],
     data_range: tuple[float, float],
     spike_width_percent: float = 2.0,
-    max_opacity: float = 0.1,
+    max_opacity: float = 0.8,
     base_opacity: float = 0.0,
     colormap: str = 'hsv',
     spike_shape: str = 'triangle' # or 'box' or 'gaussian'
@@ -971,18 +971,18 @@ def create_color_opacity_transfer_functions(
 
     Args:
         isosurface_values (List[Scalar]):
-            A list of floats where opacity spikes should be centered, ranging from -1. to 1.
+            A list of floats where opacity spikes should be centered, ranging from -1 to 1.
         data_range (Tuple[Scalar, Scalar]):
             The (min, max) range of the scalar data.
         spike_width_percent (float, optional):
             The width of each opacity spike as a percentage of the data_range.
             Defaults to 2.0.
         max_opacity (float, optional):
-            The peak opacity for the spikes (0.0 to 1.0). Defaults to 0.1.
+            The peak opacity for the spikes (0.0 to 1.0). Defaults to 0.8.
         base_opacity (float, optional):
             The baseline opacity for all other data values. Defaults to 0.0.
         colormap (str, optional):
-            The name of the Matplotlib colormap to use. Defaults to 'viridis'.
+            The name of the Matplotlib colormap to use. Defaults to 'hsv'.
         spike_shape (SpikeShape, optional):
             The shape of the opacity spike: 'triangle', 'box', or 'gaussian'.
             Defaults to 'triangle'.
