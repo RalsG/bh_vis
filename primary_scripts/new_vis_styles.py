@@ -1,3 +1,30 @@
+import os
+import sys
+
+# VTK otherwise prefers EGL on headless Linux and may select DRM devices that a
+# batch job cannot access.  Use its CPU-only backend in that specific case.
+# An explicitly configured VTK backend always takes precedence.
+if (
+    sys.platform.startswith('linux')
+    and not os.environ.get('DISPLAY')
+    and 'VTK_DEFAULT_OPENGL_WINDOW' not in os.environ
+):
+    dri_path = '/dev/dri'
+    try:
+        render_nodes = [
+            os.path.join(dri_path, name)
+            for name in os.listdir(dri_path)
+            if name.startswith('renderD')
+        ]
+    except OSError:
+        render_nodes = []
+    has_accessible_render_node = any(
+        os.access(path, os.R_OK | os.W_OK) for path in render_nodes
+    )
+    if not has_accessible_render_node:
+        os.environ['LIBGL_ALWAYS_SOFTWARE'] = 'true'
+        os.environ['VTK_DEFAULT_OPENGL_WINDOW'] = 'vtkOSOpenGLRenderWindow'
+
 import numpy as np
 import sxs
 import pyvista as pv
@@ -7,11 +34,9 @@ import h5py
 import scipy # Eventually switch over to full moviepy, not urgent
 import cv2
 import moviepy
-import os
 import copy
 import time
 import inspect
-import sys
 
 data_source = 'SXS' # Should be either 'SXS', 'RIT', or 'BHah'
 
@@ -19,7 +44,7 @@ data_source = 'SXS' # Should be either 'SXS', 'RIT', or 'BHah'
 # SXS info
 SXS_ID = "SXS:BBH:0001"
 OUTPUT_MOVIE_FILENAME = f"{SXS_ID.replace(':', '_')}_h_volume_uniform_times.mp4"
-auto_loop_bool = True # option to make many movies
+auto_loop_bool = False # option to make many movies
 sxs_idx_start = 1
 loop_size = 3
 
@@ -79,8 +104,8 @@ STRAIN_SCALE = 2.4 * MAX_XYZ
 RIT_STRAIN_SCALE = MAX_XYZ / 70
 CYLINDER_RADIUS = 0.04 # Relative to scale of the glyph
 
-PIP_CAMERA_DISTANCE = 10
-MAIN_CAMERA_DISTANCE = MAX_XYZ * 40.
+PIP_CAMERA_DISTANCE = 30
+MAIN_CAMERA_DISTANCE = MAX_XYZ * 20
 BH_ELEVATION = 0 # Set 0 or a positive float to have the BHs rotate above the strain surface
 PIP_SCALE = 4.0 # This is the ratio of window to PiP
 PROGRESS_WAVE_SCALE = 8 # ratio of window to progress waveform height at bottom
@@ -1057,20 +1082,52 @@ def set_plotter_camera(
     distance: float,
     focal_point: tuple[float, float, float]
 ):
-    """Set a PyVista camera using the spherical parameters used by Mayavi."""
+    """Set a PyVista camera from azimuth and zenith-angle elevation."""
     azimuth_radians = np.deg2rad(azimuth)
     elevation_radians = np.deg2rad(elevation)
     focal_point_array = np.asarray(focal_point, dtype=float)
     camera_offset = distance * np.array([
-        np.cos(elevation_radians) * np.cos(azimuth_radians),
-        np.cos(elevation_radians) * np.sin(azimuth_radians),
-        np.sin(elevation_radians)
+        np.sin(elevation_radians) * np.cos(azimuth_radians),
+        np.sin(elevation_radians) * np.sin(azimuth_radians),
+        np.cos(elevation_radians)
     ])
     plotter.camera_position = [
         tuple(focal_point_array + camera_offset),
         tuple(focal_point_array),
         (0.0, 0.0, 1.0)
     ]
+    plotter.renderer.reset_camera_clipping_range()
+
+
+def create_offscreen_plotter() -> pv.Plotter:
+    """Create the reusable plotter and fail early if OpenGL cannot initialize."""
+    plotter = pv.Plotter(off_screen=True, window_size=(1280, 1024))
+    plotter.set_background(BG_COLOR)
+    render_window = plotter.render_window
+    backend_name = render_window.GetClassName()
+    try:
+        render_window.Render()
+        supports_opengl = bool(render_window.SupportsOpenGL())
+    except Exception as exc:
+        plotter.close()
+        raise RuntimeError(
+            f"VTK render backend {backend_name} could not initialize OpenGL. "
+            "For headless Linux, make libOSMesa.so available; alternatively run "
+            "under Xvfb and set VTK_DEFAULT_OPENGL_WINDOW="
+            "vtkXOpenGLRenderWindow."
+        ) from exc
+    if not supports_opengl:
+        plotter.close()
+        raise RuntimeError(
+            f"VTK render backend {backend_name} does not support OpenGL in this "
+            "job. For headless Linux, make libOSMesa.so available; alternatively "
+            "run under Xvfb and set VTK_DEFAULT_OPENGL_WINDOW="
+            "vtkXOpenGLRenderWindow."
+        )
+    print(f"PyVista render backend: {backend_name}")
+    if enable_antialiasing:
+        plotter.enable_anti_aliasing()
+    return plotter
 
 
 def add_horizon_surface(
@@ -1252,10 +1309,7 @@ def create_merger_movie():
     )
     
     print(f"Processing and surface building took {time.time() - data_loaded_time:.2f}s")
-    plotter = pv.Plotter(off_screen=True, window_size=(1280, 1024))
-    plotter.set_background(BG_COLOR)
-    if enable_antialiasing:
-        plotter.enable_anti_aliasing()
+    plotter = create_offscreen_plotter()
     print("Starting frame rendering loop...")
     strain_displacement_array = np.zeros((2, NUM_FRAMES))
     progress_wave_strain = copy.deepcopy(strain_at_centers)
