@@ -104,8 +104,8 @@ STRAIN_SCALE = 2.4 * MAX_XYZ
 RIT_STRAIN_SCALE = MAX_XYZ / 70
 CYLINDER_RADIUS = 0.04 # Relative to scale of the glyph
 
-PIP_CAMERA_DISTANCE = 30
-MAIN_CAMERA_DISTANCE = MAX_XYZ * 20
+PIP_CAMERA_DISTANCE = 300
+MAIN_CAMERA_DISTANCE = MAX_XYZ / 9
 BH_ELEVATION = 0 # Set 0 or a positive float to have the BHs rotate above the strain surface
 PIP_SCALE = 4.0 # This is the ratio of window to PiP
 PROGRESS_WAVE_SCALE = 8 # ratio of window to progress waveform height at bottom
