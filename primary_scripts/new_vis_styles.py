@@ -515,7 +515,7 @@ def calculate_RIT_BH_data(omega_calculated_TS: sxs.TimeSeries,
     return horizons_obj
 
 
-def get_bh_mesh_data(horizons_obj, time_vals, n_theta_bh=15, n_phi_bh=20, bh_elevation=0.):
+def get_bh_mesh_data(horizons_obj, time_vals, n_theta_bh=24, n_phi_bh=30, bh_elevation=0.):
     # --- Initial Data Extraction and Interpolation ---
     # If .interpolate() fails (e.g., time_vals outside original range AND
     # the TimeSeries.interpolate doesn't handle fill_value/bounds_error itself
@@ -879,7 +879,12 @@ def disturb_the_points(
     
     # Apply 1/r falloff using the radius of the ring centers
     radial_axis = radial_axis[:, np.newaxis]
-    h_at_centers = np.divide(h_at_centers, radial_axis, where=(radial_axis != 0))
+    h_at_centers = np.divide(
+        h_at_centers,
+        radial_axis,
+        out=np.zeros_like(h_at_centers),
+        where=(radial_axis != 0)
+    )
     
 
     h_plus = amplitude_scale * h_at_centers.real # shape (num_r, num_rings, num_points)
@@ -1259,8 +1264,9 @@ def create_merger_movie():
     z_axis = np.linspace(-MAX_XYZ, MAX_XYZ, POINTS_PER_DIM)
     x_grid, y_grid, z_grid = np.meshgrid(x_axis, y_axis, z_axis, indexing='ij')
     r_grid = np.sqrt((x_grid ** 2) + (y_grid ** 2) + (z_grid ** 2))
-    theta_grid = np.arctan(np.sqrt((x_grid ** 2) + (y_grid ** 2))/z_grid)
-    phi_grid = np.arctan(y_grid/x_grid)
+    rho_grid = np.hypot(x_grid, y_grid)
+    theta_grid = np.arctan2(rho_grid, z_grid)
+    phi_grid = np.arctan2(y_grid, x_grid)
     _, min_strain, max_strain = figure_it_out(strain_modes_obj, peak_strain_time, x_grid, y_grid,
                                     z_grid, r_grid, theta_grid, phi_grid)
     print(min_strain, max_strain)
