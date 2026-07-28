@@ -78,8 +78,8 @@ NUM_FRAMES = 1200
 FPS = 24
 
 # Strain Visualization Parameters
-MAX_XYZ = 100.
-POINTS_PER_DIM = 100 # resolution on each axis
+MAX_XYZ = 70.
+POINTS_PER_DIM = 80 # resolution on each axis
 if POINTS_PER_DIM % 2 == 1:
     POINTS_PER_DIM += 1 # MUST BE EVEN to avoid divide by zero errors/theta pole singularities
 GW_SURFACE_COLOR = (0.3, 0.6, 1.0) # Uniform color for the GW surface
@@ -104,8 +104,8 @@ STRAIN_SCALE = 2.4 * MAX_XYZ
 RIT_STRAIN_SCALE = MAX_XYZ / 70
 CYLINDER_RADIUS = 0.04 # Relative to scale of the glyph
 
-PIP_CAMERA_DISTANCE = MAX_XYZ * 3.8
-MAIN_CAMERA_DISTANCE = 33.
+PIP_CAMERA_DISTANCE = 33.
+MAIN_CAMERA_DISTANCE = MAX_XYZ * 5.6
 BH_ELEVATION = 0 # Set 0 or a positive float to have the BHs rotate above the strain surface
 PIP_SCALE = 4.0 # This is the ratio of window to PiP
 PROGRESS_WAVE_SCALE = 8 # ratio of window to progress waveform height at bottom
@@ -142,7 +142,7 @@ def load_RIT_data(strain_filepath: str, metadata_filepath:str,
     They seem to have the same deg scalar for constructing the splines, but I haven't seen
     that confirmed explicitly anywhere, so it's pulled each time. They do have VERY different
     coarse array sizes, so those CANNOT be used interchangeably.
-    
+
     Also note that the modes are ordered -1, ..., -ell, 0, 1, ..., ell which is not
     the convention SXS uses.
     """
@@ -231,7 +231,7 @@ def load_RIT_data(strain_filepath: str, metadata_filepath:str,
                     # The '1' ensures we only split on the first '=', just in case
                     # a value might also contain an equals sign.
                     key, value_str = line.split('=', 1)
-                    
+
                     # Clean up whitespace from the key
                     key = key.strip()
 
@@ -239,7 +239,7 @@ def load_RIT_data(strain_filepath: str, metadata_filepath:str,
                     if key in target_keys:
                         # Clean up whitespace from the value and convert it to a float
                         value = float(value_str.strip())
-                        
+
                         # Store the value in our dictionary
                         parameters[key] = value
                         print(f"  Found: {key} = {value}")
@@ -247,7 +247,7 @@ def load_RIT_data(strain_filepath: str, metadata_filepath:str,
     except Exception as e:
         print(f"An error occurred while reading the file: {e}")
         return None
-    
+
     # Check if all required parameters were found
     for key in target_keys:
         if parameters[key] == None:
@@ -285,7 +285,7 @@ def load_BHaH_data(strain_folder: str, horizon_folder: str,
             raw_file_data = raw_file_data.reshape(1, -1)
         if raw_file_data.shape[0] == 0: # No data rows after comments
             raise ValueError(f"File {filepath} contains no data rows after parsing comments.")
-        
+
         expected_num_cols = 1 + 2 * (2 * ell + 1) # 1 (time) + 2*(Re/Im) * (2*ell+1 modes)
         if raw_file_data.shape[1] != expected_num_cols:
             raise ValueError(
@@ -313,7 +313,7 @@ def load_BHaH_data(strain_folder: str, horizon_folder: str,
                         f"Time column in {filepath} (l={ell}) does not match "
                         f"the time column from the first loaded file (e.g., l={ell_min})."
                     )
-                
+
         num_times = len(time_array)
 
         for em in range(-ell, ell + 1): # m_idx from 0 to 2*ell
@@ -324,7 +324,7 @@ def load_BHaH_data(strain_folder: str, horizon_folder: str,
 
             out_idx = ell + em + (ell ** 2) - (ell_min ** 2)
             all_l_modes_data_array[:, out_idx] = (real_part + 1j * imag_part) / extraction_radius
-        
+
     if not time_array_loaded:
             raise RuntimeError("No data was successfully loaded. Ensure data_directory and files are correct.")
 
@@ -1235,6 +1235,22 @@ def add_ligo_geometry(
             connected=False
         )
 
+
+def render_screenshot(plotter: pv.Plotter) -> np.ndarray:
+    # lift render suppression, screenshot to array, and reimpose suppression
+    plotter.suppress_rendering = False
+    try:
+        plotter.render()
+        return np.asarray(
+            plotter.screenshot(
+                return_img=True,
+                transparent_background=False,
+            )
+        )
+    finally:
+        plotter.suppress_rendering = True
+
+
 # --- Main Animation Logic ---
 def create_merger_movie():
     script_init_time = time.time()
@@ -1374,9 +1390,7 @@ def create_merger_movie():
             plotter, azimuth=45, elevation=60,
             distance=PIP_CAMERA_DISTANCE, focal_point=(0, 0, BH_ELEVATION)
         )
-        pip_arr_large = np.asarray(
-            plotter.screenshot(return_img=True, transparent_background=False)
-        )
+        pip_arr_large = render_screenshot(plotter)
 
         for spin_actor in spin_actors:
             if spin_actor is not None:
@@ -1427,9 +1441,7 @@ def create_merger_movie():
             plotter, azimuth=45, elevation=70,
             distance=MAIN_CAMERA_DISTANCE, focal_point=(0, 0, 0)
         )
-        main_arr = np.asarray(
-            plotter.screenshot(return_img=True, transparent_background=False)
-        )
+        main_arr = render_screenshot(plotter)
         # Resize PiP image
         orig_pip_h, orig_pip_w, _ = pip_arr_large.shape
         new_pip_h, new_pip_w = int(orig_pip_h / PIP_SCALE), int(orig_pip_w / PIP_SCALE)
