@@ -78,8 +78,8 @@ NUM_FRAMES = 1200
 FPS = 24
 
 # Strain Visualization Parameters
-MAX_XYZ = 40.
-POINTS_PER_DIM = 40 # resolution on each axis
+MAX_XYZ = 100.
+POINTS_PER_DIM = 100 # resolution on each axis
 if POINTS_PER_DIM % 2 == 1:
     POINTS_PER_DIM += 1 # MUST BE EVEN to avoid divide by zero errors/theta pole singularities
 GW_SURFACE_COLOR = (0.3, 0.6, 1.0) # Uniform color for the GW surface
@@ -98,14 +98,14 @@ CLIP_FRAC = 0.9
 # LIGO arm parameters
 NUM_RINGS = 1
 ARM_LENGTH = 0.6 * MAX_XYZ
-r_axis = np.array([MAX_XYZ])
+r_axis = np.array([MAX_XYZ / 2.4])
 AZIMUTHAL_ANGLE = np.pi/10
 STRAIN_SCALE = 2.4 * MAX_XYZ
 RIT_STRAIN_SCALE = MAX_XYZ / 70
 CYLINDER_RADIUS = 0.04 # Relative to scale of the glyph
 
-PIP_CAMERA_DISTANCE = 300
-MAIN_CAMERA_DISTANCE = MAX_XYZ / 9
+PIP_CAMERA_DISTANCE = MAX_XYZ * 3.8
+MAIN_CAMERA_DISTANCE = 33.
 BH_ELEVATION = 0 # Set 0 or a positive float to have the BHs rotate above the strain surface
 PIP_SCALE = 4.0 # This is the ratio of window to PiP
 PROGRESS_WAVE_SCALE = 8 # ratio of window to progress waveform height at bottom
@@ -121,11 +121,11 @@ def load_sxs_data(sxs_id_str):
                               # auto_supersede=True # I learned I've been misspelling this all my life
                               )
     except Exception as e: print(f"Error loading simulation {sxs_id_str}: {e}"); raise
-    
+
     strain_modes = getattr(simulation, 'h', None)
     if strain_modes is not None: print(f"Strain modes loaded. Time range: {strain_modes.t[0]:.2f}M to {strain_modes.t[-1]:.2f}M.")
     else: raise ValueError(f"Strain not found or empty for simulation {sxs_id_str}.")
-    
+
     horizons_data = getattr(simulation, 'horizons', None)
     if horizons_data is not None: print("Horizons data loaded.")
     else: print(f"Warning: horizons not found or empty for simulation {sxs_id_str}.")
@@ -457,7 +457,7 @@ def calculate_RIT_BH_data(omega_calculated_TS: sxs.TimeSeries,
     separation_scalar = ((initial_separation ** -5) + (5 * constant_part * integral)) ** (-1/5)
     merge_idx = np.argmax(separation_scalar < (total_mass * 2))
     separation_scalar_trimmed = separation_scalar[:merge_idx]
-    
+
     # calculate coordinate centers for each BH in spherical coords, then convert to Cartesian
     r_1 = (BH2_mass * separation_scalar_trimmed) / total_mass
     r_2 = (BH1_mass * separation_scalar_trimmed) / total_mass
@@ -511,7 +511,7 @@ def calculate_RIT_BH_data(omega_calculated_TS: sxs.TimeSeries,
         dimensionful_inertial_spin=dimensionful_combined_array,
         chi_inertial=combined_chi_array)
     horizons_obj = sxs.horizons.Horizons(A=A_HQ_obj, B=B_HQ_obj, C=C_HQ_obj)
-    
+
     return horizons_obj
 
 
@@ -537,7 +537,7 @@ def get_bh_mesh_data(horizons_obj, time_vals, n_theta_bh=24, n_phi_bh=30, bh_ele
     A_chi_at_times = horizons_obj.A.chi_inertial.interpolate(time_vals)
     B_chi_at_times = horizons_obj.B.chi_inertial.interpolate(time_vals)
     C_chi_at_times = horizons_obj.C.chi_inertial.interpolate(time_vals)
-    
+
     # chi_inertial_mag is *supposed* to be a TimeSeries, but isn't for all the simulations I've pulled
     # so we just use NumPy's interpolator. Also the time (t) attribute should be the same across A and B, not sure about C
     A_chi_mag_data = np.interp(time_vals, horizons_obj.A.time, horizons_obj.A.chi_inertial_mag)
@@ -1244,8 +1244,8 @@ def create_merger_movie():
     else: strain_modes_obj, horizons_data = load_sxs_data(SXS_ID)
     data_loaded_time = time.time()
     print(f"Data loading took {data_loaded_time - script_init_time:.2f}s")
-    
-    start_back_prop = 0.35 # fraction of total sim time to go back from peak strain for the start
+
+    start_back_prop = 0.5 # fraction of total sim time to go back from peak strain for the start
     end_forw_prop = 0.3 # fraction of total sim time to go forwards from peak strain for the end
     dom_l, dom_m = 2, 2
 
@@ -1280,7 +1280,7 @@ def create_merger_movie():
 
     if (data_source == 'RIT') or (data_source == 'SXS'):
         bh_surfs, spin_vectors, spin_arrow_size, orbital_vel_TS = get_bh_mesh_data(horizons_data, anim_lab_times, bh_elevation = BH_ELEVATION)
-        spin_arrow_size *= 12
+        spin_arrow_size *= 7
 
     wav_filename = sonify_strain(h_lm_signal, orbital_vel_TS, anim_time_indices, NUM_FRAMES/FPS)
     frame_files = []
@@ -1313,7 +1313,7 @@ def create_merger_movie():
         ),
         origin=(x_axis[0], y_axis[0], z_axis[0])
     )
-    
+
     print(f"Processing and surface building took {time.time() - data_loaded_time:.2f}s")
     plotter = create_offscreen_plotter()
     print("Starting frame rendering loop...")
@@ -1328,18 +1328,18 @@ def create_merger_movie():
         frame_render_start_time = time.time()
         if not auto_loop_bool:
             print(f"Processing frame {i_frame+1}/{NUM_FRAMES} for lab_time = {current_lab_time:.2f} M")
-        
+
         lab_time_step = current_lab_time - anim_lab_times[i_frame - 1] # It will be the whole animation time on frame 0, but is not used then
         temp_time = time.time()
         strain_grid, _, _ = figure_it_out(strain_modes_obj, current_lab_time, x_grid, y_grid,
                                     z_grid, r_grid, theta_grid, phi_grid)
         x_grid_for_plotting, y_grid_for_plotting, z_grid_for_plotting, x_displace, y_displace, z_displace, displacement_scalars = disturb_the_points(
             strain_at_centers, x_LIGO, y_LIGO, z_LIGO, x_centers, y_centers, z_centers, center_directions, r_axis, current_lab_time, STRAIN_SCALE)
+
         if timing_bool:
             print(f"Evaluating strain grid took {(time.time() - temp_time):.2f}s")
         plotter.clear()
 
-        
         temp_time = time.time()
         spin_actors = []
         if current_lab_time < common_horizon_start:
@@ -1385,7 +1385,7 @@ def create_merger_movie():
         # plot strain volume
         temp_time = time.time()
         volume_grid.point_data['strain'] = strain_grid.ravel(order='F')
-        plotter.add_volume(
+        volume_actor = plotter.add_volume(
             volume_grid,
             scalars='strain',
             clim=(min_strain, max_strain),
@@ -1393,7 +1393,7 @@ def create_merger_movie():
             opacity=opacity_lookup_uint8,
             n_colors=len(opacity_transfer_function),
             blending='composite',
-            mapper='smart',
+            mapper='fixed_point',
             show_scalar_bar=colorbar_bool,
             annotations=colorbar_annotations if colorbar_bool else None,
             scalar_bar_args={
@@ -1407,6 +1407,7 @@ def create_merger_movie():
             },
             reset_camera=False
         )
+        volume_actor.prop.interpolation_type = 'linear'
         if timing_bool:
             print(f"Rendering strain volume took {(time.time() - temp_time):.2f}s")
 
